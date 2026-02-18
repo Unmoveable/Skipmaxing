@@ -1,0 +1,1652 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Skipmaxing</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      .course-card {
+        animation: card-in 280ms ease-out both;
+      }
+
+      .card-hit-tardy {
+        animation: hit-tardy 420ms ease;
+      }
+
+      .card-hit-absence {
+        animation: hit-absence 520ms ease;
+      }
+
+      .undo-shell {
+        transform: translateY(140%);
+        opacity: 0;
+        transition: transform 300ms ease, opacity 300ms ease;
+      }
+
+      .undo-shell.undo-visible {
+        transform: translateY(0);
+        opacity: 1;
+      }
+
+      @keyframes card-in {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.985);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      @keyframes hit-tardy {
+        0% {
+          box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+        }
+        45% {
+          box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+        }
+      }
+
+      @keyframes hit-absence {
+        0% {
+          transform: translateX(0);
+          box-shadow: 0 0 0 0 rgba(251, 113, 133, 0);
+        }
+        22% {
+          transform: translateX(-2px);
+        }
+        44% {
+          transform: translateX(2px);
+        }
+        58% {
+          transform: translateX(-1px);
+          box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.58);
+        }
+        100% {
+          transform: translateX(0);
+          box-shadow: 0 0 0 0 rgba(251, 113, 133, 0);
+        }
+      }
+    </style>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              panel: "#111318",
+              panelSoft: "#1a1d24",
+              ink: "#e5e7eb",
+              neonGreen: "#34d399",
+              neonYellow: "#fbbf24",
+              neonRed: "#fb7185",
+              neonBlue: "#38bdf8",
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="min-h-screen bg-zinc-950 text-ink">
+    <main class="mx-auto max-w-6xl px-3 py-5 sm:px-4">
+      <header class="mb-5">
+        <h1 class="text-center text-4xl font-semibold tracking-tight sm:text-5xl">Skipmaxing</h1>
+        <div id="countdownShell" class="group relative mt-3 rounded-2xl border border-zinc-800 bg-panel p-4 text-center">
+          <p id="schoolCountdown" class="text-3xl font-semibold tracking-tight text-neonGreen"></p>
+          <input
+            id="schoolEndDate"
+            type="text"
+            inputmode="numeric"
+            placeholder="MM/DD/YYYY"
+            class="mx-auto mt-3 block w-40 rounded-full border border-zinc-700 bg-panelSoft px-3 py-1.5 text-center text-sm outline-none transition focus:border-neonBlue"
+          />
+          <p id="schoolDateError" class="mt-1 text-xs text-neonRed"></p>
+          <p id="schoolCountdownSub" class="mt-1 text-[11px] text-zinc-500"></p>
+        </div>
+      </header>
+
+      <div class="mb-4 flex items-center gap-3">
+        <div class="h-px flex-1 bg-zinc-800"></div>
+        <p class="text-xs uppercase tracking-[0.18em] text-zinc-500">Views</p>
+        <div class="h-px flex-1 bg-zinc-800"></div>
+      </div>
+
+      <nav id="viewTabs" class="mb-3 flex flex-wrap gap-2">
+        <button data-tab="dashboard" class="rounded-full border border-zinc-700 px-3 py-1.5 text-xs">Dashboard</button>
+        <button data-tab="pie" class="rounded-full border border-zinc-700 px-3 py-1.5 text-xs">Pie</button>
+        <button data-tab="forecast" class="rounded-full border border-zinc-700 px-3 py-1.5 text-xs">Forecast</button>
+        <button data-tab="timeline" class="rounded-full border border-zinc-700 px-3 py-1.5 text-xs">History</button>
+        <button data-tab="backup" class="rounded-full border border-zinc-700 px-3 py-1.5 text-xs">Backup</button>
+      </nav>
+
+      <section id="panel-dashboard" class="space-y-3">
+        <details open class="rounded-2xl border border-zinc-800 bg-panel p-3">
+          <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">Class Setup</summary>
+          <form id="courseForm" class="mt-3 grid gap-2 sm:grid-cols-3" novalidate>
+            <label class="sm:col-span-2">
+              <span class="mb-1 block text-[11px] text-zinc-400">Course</span>
+              <input
+                id="courseName"
+                type="text"
+                placeholder="English Composition"
+                class="w-full rounded-2xl border border-zinc-700 bg-panelSoft px-3 py-1.5 text-xs outline-none transition focus:border-neonBlue"
+              />
+            </label>
+            <label>
+              <span class="mb-1 block text-[11px] text-zinc-400">Absence Limit</span>
+              <input
+                id="absenceLimit"
+                type="number"
+                min="1"
+                placeholder="5"
+                class="w-full rounded-2xl border border-zinc-700 bg-panelSoft px-3 py-1.5 text-xs outline-none transition focus:border-neonBlue"
+              />
+            </label>
+            <button
+              id="addClassBtn"
+              type="button"
+              class="sm:col-span-3 inline-flex items-center justify-center rounded-2xl bg-neonBlue px-3 py-1.5 text-xs font-semibold text-zinc-900 transition hover:brightness-110"
+            >
+              Add
+            </button>
+            <p class="sm:col-span-3 text-center text-[10px] text-zinc-500">Hint: press <span class="text-zinc-300">Enter</span> for next field, then <span class="text-zinc-300">Enter</span> to add.</p>
+            <p id="formNotice" class="sm:col-span-3 hidden rounded-full border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-center text-[11px] text-zinc-200"></p>
+          </form>
+        </details>
+
+        <details open class="rounded-2xl border border-zinc-800 bg-panel p-3">
+          <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">Class Dashboard</summary>
+          <div id="emptyState" class="rounded-2xl border border-dashed border-zinc-800 bg-panel p-5 text-center text-xs text-zinc-500">
+            No classes yet. Even your alarm clock is impressed.
+          </div>
+          <div id="dashboard" class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+        </details>
+      </section>
+
+      <section id="panel-timeline" class="hidden">
+        <details open class="rounded-2xl border border-zinc-800 bg-panel p-3">
+          <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">History</summary>
+          <div id="timelineView" class="mt-3 space-y-3"></div>
+        </details>
+      </section>
+
+      <section id="panel-pie" class="hidden">
+        <details open class="rounded-2xl border border-zinc-800 bg-panel p-3">
+          <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">Pie</summary>
+          <div id="pieView" class="mt-3 grid gap-2 md:grid-cols-2"></div>
+        </details>
+      </section>
+
+      <section id="panel-forecast" class="hidden">
+        <details open class="rounded-2xl border border-zinc-800 bg-panel p-3">
+          <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">Forecast</summary>
+          <div id="forecastView" class="mt-3 space-y-3"></div>
+        </details>
+      </section>
+
+      <section id="panel-backup" class="hidden">
+        <details open class="rounded-2xl border border-zinc-800 bg-panel p-3">
+          <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">Backup</summary>
+          <div class="mt-3 space-y-3 text-xs text-zinc-300">
+            <section class="rounded-2xl border border-zinc-800 bg-zinc-950/50 p-3">
+              <h3 class="mb-1 text-xs font-semibold text-zinc-200">About</h3>
+              <p>This exports your data to a JSON file you can keep as a personal backup.</p>
+              <p class="mt-1 text-zinc-400">Included data: classes, actions, school end date, and current tab.</p>
+            </section>
+
+            <section class="rounded-2xl border border-zinc-800 bg-zinc-950/50 p-3">
+              <h3 class="mb-1 text-xs font-semibold text-zinc-200">How To Export</h3>
+              <p>1. Click <span class="text-zinc-100">Export Backup</span>.</p>
+              <p>2. Save the downloaded JSON file somewhere safe.</p>
+            </section>
+
+            <section class="rounded-2xl border border-zinc-800 bg-zinc-950/50 p-3">
+              <h3 class="mb-1 text-xs font-semibold text-zinc-200">How To Import</h3>
+              <p>1. Click <span class="text-zinc-100">Import Backup</span>.</p>
+              <p>2. Select a previously exported JSON file.</p>
+              <p>3. The app will replace current data with that backup.</p>
+            </section>
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button id="importDataBtn" type="button" class="rounded-full border border-zinc-700 px-5 py-2 text-sm font-semibold text-zinc-100 transition hover:border-neonBlue hover:text-neonBlue">Import Backup</button>
+              <button id="exportDataBtn" type="button" class="rounded-full border border-zinc-700 px-5 py-2 text-sm font-semibold text-zinc-100 transition hover:border-neonBlue hover:text-neonBlue">Export Backup</button>
+              <input id="importFileInput" type="file" accept="application/json" class="hidden" />
+            </div>
+          </div>
+        </details>
+      </section>
+
+    </main>
+
+    <div class="pointer-events-none fixed bottom-4 left-0 right-0 z-50 px-4">
+      <div id="undoBar" class="undo-shell mx-auto w-full max-w-lg overflow-hidden rounded-full border border-zinc-700 bg-zinc-900/95 px-4 py-3 shadow-lg">
+        <div class="flex items-center justify-between gap-3">
+          <p id="undoText" class="text-sm text-zinc-200"></p>
+          <div class="pointer-events-auto flex items-center gap-2">
+            <button id="actionButton" class="rounded-full border border-zinc-600 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition hover:border-neonBlue hover:text-neonBlue disabled:cursor-not-allowed disabled:opacity-40"></button>
+            <button id="dismissActionBar" class="rounded-full border border-zinc-700 px-2 py-1 text-xs text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200" aria-label="Dismiss action bar">x</button>
+          </div>
+        </div>
+        <div class="mt-2 h-1 overflow-hidden rounded-full bg-zinc-800">
+          <div id="actionProgress" class="h-1 w-full rounded-full bg-neonBlue"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="confirmModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/60 p-4" tabindex="-1" aria-hidden="true">
+      <div id="confirmCard" class="pointer-events-auto w-full max-w-md rounded-2xl border border-zinc-700 bg-zinc-900 p-4 text-center shadow-2xl">
+        <h3 class="text-sm font-semibold text-zinc-100">Confirm Delete</h3>
+        <p id="confirmMessage" class="mt-2 text-sm text-zinc-300"></p>
+        <div class="mt-4 flex items-stretch justify-center gap-2">
+          <button id="confirmNoBtn" type="button" class="inline-flex min-w-[96px] flex-col items-center justify-center rounded-full border border-zinc-600 px-4 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-zinc-400">
+            <span>No</span>
+            <span class="text-[9px] font-normal text-zinc-500">Esc</span>
+          </button>
+          <button id="confirmYesBtn" type="button" class="inline-flex min-w-[96px] flex-col items-center justify-center rounded-full border border-neonRed bg-neonRed/10 px-4 py-1.5 text-xs font-semibold text-neonRed transition hover:brightness-110">
+            <span>Yes</span>
+            <span class="text-[9px] font-normal text-neonRed/80">Enter</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="gameOverOverlay" class="pointer-events-none fixed inset-0 z-[70] hidden items-center justify-center bg-black">
+      <p class="text-5xl font-extrabold tracking-tight text-white sm:text-7xl">Game Over</p>
+    </div>
+
+    <script>
+      const STORAGE_KEY = "attendance_budget_courses_v1";
+      const ACTIONS_KEY = "attendance_budget_actions_v1";
+      const SCHOOL_END_KEY = "attendance_budget_school_end_v1";
+      const VIEW_KEY = "attendance_budget_active_view_v1";
+      const HARD_RESET_KEY = "attendance_budget_hard_reset_v1";
+      const HARD_RESET_VERSION = "v2";
+
+      const courseForm = document.getElementById("courseForm");
+      const courseNameInput = document.getElementById("courseName");
+      const absenceLimitInput = document.getElementById("absenceLimit");
+      const addClassBtn = document.getElementById("addClassBtn");
+      const formNoticeEl = document.getElementById("formNotice");
+      const exportDataBtn = document.getElementById("exportDataBtn");
+      const importDataBtn = document.getElementById("importDataBtn");
+      const importFileInput = document.getElementById("importFileInput");
+      const dashboardEl = document.getElementById("dashboard");
+      const emptyStateEl = document.getElementById("emptyState");
+      const timelineViewEl = document.getElementById("timelineView");
+      const forecastViewEl = document.getElementById("forecastView");
+      const pieViewEl = document.getElementById("pieView");
+      const schoolEndDateInput = document.getElementById("schoolEndDate");
+      const schoolDateErrorEl = document.getElementById("schoolDateError");
+      const schoolCountdownEl = document.getElementById("schoolCountdown");
+      const schoolCountdownSubEl = document.getElementById("schoolCountdownSub");
+      const undoBarEl = document.getElementById("undoBar");
+      const undoTextEl = document.getElementById("undoText");
+      const actionButtonEl = document.getElementById("actionButton");
+      const dismissActionBarEl = document.getElementById("dismissActionBar");
+      const actionProgressEl = document.getElementById("actionProgress");
+      const confirmModalEl = document.getElementById("confirmModal");
+      const confirmCardEl = document.getElementById("confirmCard");
+      const confirmMessageEl = document.getElementById("confirmMessage");
+      const confirmYesBtnEl = document.getElementById("confirmYesBtn");
+      const confirmNoBtnEl = document.getElementById("confirmNoBtn");
+      const gameOverOverlayEl = document.getElementById("gameOverOverlay");
+      const tabButtons = Array.from(document.querySelectorAll("#viewTabs button[data-tab]"));
+      const tabPanels = {
+        dashboard: document.getElementById("panel-dashboard"),
+        forecast: document.getElementById("panel-forecast"),
+        timeline: document.getElementById("panel-timeline"),
+        pie: document.getElementById("panel-pie"),
+        backup: document.getElementById("panel-backup"),
+      };
+
+      let courses = loadCourses();
+      let actions = loadActions();
+      let activeTab = loadActiveTab();
+      let undoState = null;
+      let actionBarMode = null;
+      let actionBarTimer = null;
+      let pendingDeleteId = null;
+      let lastFocusedBeforeModal = null;
+      let isConfirmOpen = false;
+      let gameOverTimer = null;
+      const ACTION_BAR_MS = 15_000;
+      const HUMOR_BY_STATUS = {
+        green: [
+          "Schedule looking smooth. Coffee still optional.",
+          "Plenty of room. Your planner just winked.",
+          "Buffer is healthy. Chaos remains negotiable.",
+          "You are cruising. Alarm clock currently nervous.",
+          "Attendance engine stable. Carry on, captain.",
+          "All clear. Even Monday has no rebuttal.",
+          "You are ahead. That's suspiciously impressive.",
+          "Numbers look strong. Keep the streak alive.",
+          "Plenty left. The syllabus can't catch you yet.",
+          "Green zone. This is professional-level consistency.",
+          "Budget comfy. You can breathe dramatically.",
+          "Looking good. The math is on your side today.",
+        ],
+        yellow: [
+          "Mid zone activated. Stay slick, not frantic.",
+          "Still safe. Tiny wins now pay big later.",
+          "Yellow means focus mode, not panic mode.",
+          "You're fine. Just maybe skip the bonus detours.",
+          "Numbers are honest. Play smart and you're golden.",
+          "Middle lane vibes. Smooth choices win.",
+          "A little tighter now. Still very manageable.",
+          "Balanced zone. Keep the rhythm, avoid plot twists.",
+          "You have margin. Spend it like a pro.",
+          "Steady hands. This is a precision run.",
+          "Still in control. One clean week changes everything.",
+          "Caution light on, confidence still intact.",
+        ],
+        red: [
+          "High focus mode. Every tap is meaningful.",
+          "Tight budget, sharp strategy. You got this.",
+          "Crunch time, but the game is still winnable.",
+          "Small moves, big impact. Stay deliberate.",
+          "Close margins build legends. Keep it clean.",
+          "Red zone is just advanced decision-making.",
+          "Precision era: each choice is premium.",
+          "You're in strategy mode now. Play intentional.",
+          "Edge case season. Stick to the plan.",
+          "Narrow runway, strong pilot energy.",
+          "Serious mode unlocked. Keep your line.",
+          "Critical stretch, still fully recoverable.",
+        ],
+      };
+      const ACTION_PHRASES = {
+        tardy: [
+          "Tardy logged. Data wizardry updated.",
+          "Tardy added. The timeline keeps moving.",
+          "Tardy saved. Smooth tracking continues.",
+          "Tardy in. Metrics just got smarter.",
+          "Tardy captured. You are now statistically cooler.",
+          "Tardy recorded. Spreadsheet spirits are pleased.",
+          "Tardy counted. Dashboard remains elite.",
+          "Tardy entered. Precision points awarded.",
+          "Tardy noted. System humming nicely.",
+          "Tardy tracked. You're playing the long game.",
+          "Tardy added. Your graph says thanks.",
+          "Tardy accepted. Attendance lore expands.",
+        ],
+        absence: [
+          "Absence logged. Model updated cleanly.",
+          "Absence saved. Forecast recalculated.",
+          "Absence in. Dashboard staying honest.",
+          "Absence recorded. Tracking remains sharp.",
+          "Absence counted. Your data is beautifully real.",
+          "Absence added. Strategy board refreshed.",
+          "Absence stored. Numbers stay transparent.",
+          "Absence noted. You are still in command.",
+          "Absence entered. System handling it smoothly.",
+          "Absence captured. Progress view updated.",
+          "Absence tracked. Clean signal, no drama.",
+          "Absence accepted. Plot continues.",
+        ],
+      };
+      const CLASS_ADD_PHRASES = [
+        "Class added. New quest unlocked.",
+        "Class added. Tracker just leveled up.",
+        "Class added. Syllabus energy detected.",
+        "Class added. Another boss fight scheduled.",
+        "Class added. Strategy board expanded.",
+        "Class added. Your semester map got bigger.",
+      ];
+      const CLASS_REMOVE_PHRASES = [
+        "Class removed. Board cleaned up.",
+        "Class removed. One less tab in your brain.",
+        "Class removed. Tactical declutter complete.",
+        "Class removed. Dashboard breathing easier now.",
+        "Class removed. Focus stats improved.",
+        "Class removed. The plot tightens.",
+      ];
+      const COUNTDOWN_LABELS = [
+        "Days Until My Alarm Clock Files for Unemployment",
+        "Days Until My Backpack Is Promoted to Decorative Storage",
+        "Days Until 'I'll Do It Tonight' Stops Being a Lie",
+        "Days Until My GPA and I Become Just Friends",
+        "Days Until Finals Stop Cosplaying as Boss Battles",
+        "Days Until My Planner Is No Longer a Horror Novel",
+        "Days Until The Portal Opens and I Don't Flinch",
+        "Days Until My Brain Exits Survival Mode",
+        "Days Until My Highlighters Get Laid Off",
+        "Days Until My Laptop Fan Stops Sounding Possessed",
+        "Days Until 'Due at 11:59' Loses Its Villain Arc",
+        "Days Until My Calendar Looks Like a Calendar Again",
+        "Days Until My Notes Become Readable by Humans",
+        "Days Until Group Projects Can't Find Me Anymore",
+        "Days Until School Ends and My Bed Gets Me Full-Time",
+        "Days Until My Inbox Stops Spawning Surprise Assignments",
+        "Days Until My Coffee Runs on Nostalgia, Not Debt",
+        "Days Until 'Open Book' Doesn't Still Feel Like a Trap",
+        "Days Until I Stop Dreaming in Multiple Choice",
+        "Days Until My To-Do List Retires With Honors",
+        "Days Until My Hoodie Is No Longer My Entire Personality",
+        "Days Until My Keyboard Stops Catching Academic Tears",
+        "Days Until I Can Close 37 Tabs and Feel Nothing",
+        "Days Until My Sleep Schedule Is Declared Missing No More",
+        "Days Until Summer Performs a Full System Reset",
+      ];
+      const activeCountdownLabel = COUNTDOWN_LABELS[Math.floor(Math.random() * COUNTDOWN_LABELS.length)];
+
+      runOneTimeHardReset();
+      schoolEndDateInput.value = loadSchoolEndDate();
+      renderAll();
+      hideActionBar(false);
+      forceCloseConfirmModal();
+      focusCourseInput();
+      if (window.__skipmaxingMinuteTimer) {
+        clearInterval(window.__skipmaxingMinuteTimer);
+      }
+      window.__skipmaxingMinuteTimer = setInterval(() => {
+        renderSchoolCountdown();
+        renderForecastView();
+      }, 60_000);
+
+      schoolEndDateInput.addEventListener("input", () => {
+        renderDateValidation();
+      });
+
+      schoolEndDateInput.addEventListener("change", () => {
+        commitSchoolEndDate();
+      });
+
+      schoolEndDateInput.addEventListener("blur", () => {
+        commitSchoolEndDate();
+      });
+
+      schoolEndDateInput.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        commitSchoolEndDate();
+        schoolEndDateInput.blur();
+      });
+
+      tabButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          const tab = button.getAttribute("data-tab");
+          if (!tabPanels[tab]) return;
+          activeTab = tab;
+          saveActiveTab(activeTab);
+          renderTabs();
+        });
+      });
+
+      exportDataBtn.addEventListener("click", () => {
+        exportBackup();
+      });
+
+      importDataBtn.addEventListener("click", () => {
+        importFileInput.click();
+      });
+
+      importFileInput.addEventListener("change", async () => {
+        const [file] = importFileInput.files || [];
+        if (!file) return;
+        await importBackup(file);
+        importFileInput.value = "";
+      });
+
+      courseNameInput.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.stopPropagation();
+        absenceLimitInput.focus();
+      });
+      courseNameInput.addEventListener("input", () => {
+        hideFormNotice();
+      });
+
+      absenceLimitInput.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.stopPropagation();
+        handleCourseSubmit();
+      });
+      absenceLimitInput.addEventListener("input", () => {
+        hideFormNotice();
+      });
+
+      actionButtonEl.addEventListener("click", () => {
+        if (actionBarMode === "undo" && undoState) {
+          applySnapshot(undoState);
+          undoState = null;
+          showInfoBar("Undo applied.");
+          return;
+        }
+      });
+
+      dismissActionBarEl.addEventListener("click", () => {
+        hideActionBar(true);
+      });
+
+      confirmYesBtnEl.addEventListener("click", () => resolveConfirm(true));
+      confirmNoBtnEl.addEventListener("click", () => resolveConfirm(false));
+      confirmModalEl.addEventListener("click", (event) => {
+        if (!isConfirmOpen) return;
+        if (event.target === confirmModalEl) {
+          resolveConfirm(false);
+        }
+      });
+      confirmCardEl.addEventListener("click", (event) => {
+        event.stopPropagation();
+      });
+      function handleConfirmKeydown(event) {
+        if (!isConfirmOpen) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          resolveConfirm(true);
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          resolveConfirm(false);
+        }
+      }
+      document.addEventListener("keydown", handleConfirmKeydown);
+
+      courseForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        handleCourseSubmit();
+      });
+      addClassBtn.addEventListener("click", () => {
+        handleCourseSubmit();
+      });
+
+      function handleCourseSubmit() {
+        if (isConfirmOpen) return;
+
+        const name = courseNameInput.value.trim();
+        const absenceLimit = Number(absenceLimitInput.value);
+
+        if (!name) {
+          showFormNotice("Please enter a class name.");
+          focusCourseInput();
+          return;
+        }
+        if (!Number.isInteger(absenceLimit) || absenceLimit < 1) {
+          showFormNotice("Please enter a valid absence limit of at least 1.");
+          absenceLimitInput.focus();
+          absenceLimitInput.select();
+          return;
+        }
+        hideFormNotice();
+
+        const snapshot = snapshotState();
+        courses.push({
+          id: crypto.randomUUID(),
+          name,
+          absenceLimit,
+          tardyCount: 0,
+          absentCount: 0,
+        });
+
+        saveCourses();
+        renderAll();
+        showUndo(getClassPhrase("add"), snapshot);
+        courseForm.reset();
+        focusCourseInput();
+      }
+
+      function renderAll() {
+        renderDateValidation();
+        renderSchoolCountdown();
+        renderTabs();
+        renderDashboard();
+        renderForecastView();
+        renderTimelineView();
+        renderPieView();
+      }
+
+      function renderTabs() {
+        tabButtons.forEach((button) => {
+          const tab = button.getAttribute("data-tab");
+          const isActive = tab === activeTab;
+          button.className = isActive
+            ? "rounded-full border border-neonBlue bg-neonBlue/10 px-3 py-1.5 text-xs text-neonBlue"
+            : "rounded-full border border-zinc-700 bg-panel px-3 py-1.5 text-xs text-zinc-300 hover:border-zinc-500";
+        });
+
+        Object.entries(tabPanels).forEach(([tab, panel]) => {
+          panel.classList.toggle("hidden", tab !== activeTab);
+        });
+      }
+
+      function loadCourses() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (!Array.isArray(parsed)) return [];
+          return parsed.filter(isValidCourseShape);
+        } catch {
+          return [];
+        }
+      }
+
+      function loadActions() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(ACTIONS_KEY));
+          if (!Array.isArray(parsed)) return [];
+          return parsed.filter(
+            (item) =>
+              item &&
+              typeof item.id === "string" &&
+              typeof item.courseId === "string" &&
+              (item.type === "tardy" || item.type === "absence") &&
+              typeof item.ts === "number"
+          );
+        } catch {
+          return [];
+        }
+      }
+
+      function isValidCourseShape(course) {
+        return (
+          course &&
+          typeof course.id === "string" &&
+          typeof course.name === "string" &&
+          Number.isInteger(course.absenceLimit) &&
+          Number.isInteger(course.tardyCount) &&
+          Number.isInteger(course.absentCount)
+        );
+      }
+
+      function saveCourses() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(courses));
+      }
+
+      function saveActions() {
+        localStorage.setItem(ACTIONS_KEY, JSON.stringify(actions));
+      }
+
+      function runOneTimeHardReset() {
+        if (localStorage.getItem(HARD_RESET_KEY) === HARD_RESET_VERSION) return;
+        Object.keys(localStorage).forEach((key) => {
+          if (key.startsWith("attendance_budget_")) {
+            localStorage.removeItem(key);
+          }
+        });
+        courses = [];
+        actions = [];
+        activeTab = "dashboard";
+        saveCourses();
+        saveActions();
+        saveActiveTab(activeTab);
+        localStorage.setItem(HARD_RESET_KEY, HARD_RESET_VERSION);
+      }
+
+      function loadSchoolEndDate() {
+        const value = localStorage.getItem(SCHOOL_END_KEY);
+        if (!value) return getDefaultSchoolEndDate();
+        const parsed = parseSchoolDate(value);
+        if (!parsed) return getDefaultSchoolEndDate();
+        return formatDateValue(parsed);
+      }
+
+      function getDefaultSchoolEndDate() {
+        const now = new Date();
+        return formatDateValue(new Date(now.getFullYear(), 4, 14));
+      }
+
+      function saveSchoolEndDate(value) {
+        if (!value) {
+          localStorage.removeItem(SCHOOL_END_KEY);
+          return;
+        }
+        const parsed = parseSchoolDate(value);
+        if (!parsed) return;
+        localStorage.setItem(SCHOOL_END_KEY, formatDateValue(parsed));
+      }
+
+      function commitSchoolEndDate() {
+        const raw = schoolEndDateInput.value.trim();
+        if (!raw) {
+          saveSchoolEndDate("");
+          renderDateValidation();
+          renderSchoolCountdown();
+          renderForecastView();
+          return;
+        }
+
+        const parsed = parseSchoolDate(raw);
+        if (parsed) {
+          const normalized = formatDateValue(parsed);
+          schoolEndDateInput.value = normalized;
+          saveSchoolEndDate(normalized);
+        }
+        renderDateValidation();
+        renderSchoolCountdown();
+        renderForecastView();
+      }
+
+      function parseSchoolDate(value) {
+        if (!value) return null;
+        const trimmed = value.trim();
+        const separators = /[\/.\-]/;
+
+        if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+          const [yyyyRaw, mmRaw, ddRaw] = trimmed.split("-");
+          return buildDate(Number(mmRaw), Number(ddRaw), Number(yyyyRaw));
+        }
+
+        if (separators.test(trimmed)) {
+          const parts = trimmed.split(separators).filter(Boolean);
+          if (parts.length !== 3) return null;
+          const [mmRaw, ddRaw, yyRaw] = parts;
+          return buildDate(Number(mmRaw), Number(ddRaw), normalizeYear(Number(yyRaw), yyRaw.length));
+        }
+
+        const digits = trimmed.replace(/\D/g, "");
+        if (digits.length === 8) {
+          const mm = Number(digits.slice(0, 2));
+          const dd = Number(digits.slice(2, 4));
+          const yyyy = Number(digits.slice(4));
+          return buildDate(mm, dd, yyyy);
+        }
+        if (digits.length === 6) {
+          const mm = Number(digits.slice(0, 2));
+          const dd = Number(digits.slice(2, 4));
+          const yy = Number(digits.slice(4));
+          return buildDate(mm, dd, normalizeYear(yy, 2));
+        }
+
+        return null;
+      }
+
+      function normalizeYear(year, digits) {
+        if (digits === 2) return 2000 + year;
+        return year;
+      }
+
+      function buildDate(month, day, year) {
+        if (!Number.isInteger(month) || !Number.isInteger(day) || !Number.isInteger(year)) return null;
+        const candidate = new Date(year, month - 1, day);
+        if (candidate.getFullYear() !== year || candidate.getMonth() !== month - 1 || candidate.getDate() !== day) return null;
+        return candidate;
+      }
+
+      function formatDateValue(date) {
+        const mm = String(date.getMonth() + 1).padStart(2, "0");
+        const dd = String(date.getDate()).padStart(2, "0");
+        const yyyy = String(date.getFullYear());
+        return `${mm}/${dd}/${yyyy}`;
+      }
+
+      function loadActiveTab() {
+        const saved = localStorage.getItem(VIEW_KEY);
+        if (saved && tabPanels[saved]) return saved;
+        return "dashboard";
+      }
+
+      function saveActiveTab(value) {
+        localStorage.setItem(VIEW_KEY, value);
+      }
+
+      function getSchoolCountdownMeta() {
+        const value = schoolEndDateInput.value;
+        if (!value) {
+          return {
+            text: "Set End Date",
+            subText: "Enter date as MM/DD/YYYY to unlock forecasts.",
+            className: "text-zinc-400",
+            daysLeft: null,
+          };
+        }
+
+        const targetDate = parseSchoolDate(value);
+        if (!targetDate) {
+          return {
+            text: "Invalid Date",
+            subText: "Use MM/DD/YYYY format (example: 06/08/2026).",
+            className: "text-neonRed",
+            daysLeft: null,
+          };
+        }
+
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const targetStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+        const msPerDay = 24 * 60 * 60 * 1000;
+        const diffDays = Math.round((targetStart - todayStart) / msPerDay);
+
+        if (diffDays > 0) {
+          return {
+            text: `${diffDays} ${activeCountdownLabel}`,
+            subText: `Target date: ${targetStart.toLocaleDateString()}`,
+            className: "text-neonGreen",
+            daysLeft: diffDays,
+          };
+        }
+
+        if (diffDays === 0) {
+          return {
+            text: "School Ends Today",
+            subText: `Target date: ${targetStart.toLocaleDateString()}`,
+            className: "text-neonYellow",
+            daysLeft: 0,
+          };
+        }
+
+        const daysAgo = Math.abs(diffDays);
+        const dayWord = daysAgo === 1 ? "Day" : "Days";
+        return {
+          text: `School Ended ${daysAgo} ${dayWord} Ago`,
+          subText: `Target date: ${targetStart.toLocaleDateString()}`,
+          className: "text-zinc-500",
+          daysLeft: diffDays,
+        };
+      }
+
+      function renderSchoolCountdown() {
+        const meta = getSchoolCountdownMeta();
+        schoolCountdownEl.textContent = meta.text;
+        schoolCountdownEl.className = `text-3xl font-semibold tracking-tight ${meta.className}`;
+        schoolCountdownSubEl.textContent = meta.subText;
+      }
+
+      function renderDateValidation() {
+        const raw = schoolEndDateInput.value.trim();
+        if (!raw) {
+          schoolDateErrorEl.textContent = "";
+          schoolEndDateInput.classList.remove("border-neonRed");
+          return;
+        }
+
+        const parsed = parseSchoolDate(raw);
+        if (parsed) {
+          schoolDateErrorEl.textContent = "";
+          schoolEndDateInput.classList.remove("border-neonRed");
+          return;
+        }
+
+        schoolDateErrorEl.textContent = "Enter a valid date (MM/DD/YYYY, MM-DD-YYYY, or 06082026).";
+        schoolEndDateInput.classList.add("border-neonRed");
+      }
+
+      function calcStats(course) {
+        const tardyAsAbsences = Math.floor(course.tardyCount / 3);
+        const effectiveAbsences = course.absentCount + tardyAsAbsences;
+        const remainingBudget = Math.max(0, course.absenceLimit - effectiveAbsences);
+        const remainingPercent = Math.max(0, Math.min(100, (remainingBudget / course.absenceLimit) * 100));
+        const tardyRemainder = course.tardyCount % 3;
+        const tardiesUntilNextAbsence = effectiveAbsences >= course.absenceLimit ? 0 : 3 - tardyRemainder;
+
+        let status = "green";
+        if (remainingPercent < 25) {
+          status = "red";
+        } else if (remainingPercent <= 50) {
+          status = "yellow";
+        }
+
+        return { tardyAsAbsences, effectiveAbsences, remainingBudget, remainingPercent, status, tardiesUntilNextAbsence };
+      }
+
+      function updateCount(id, key, delta) {
+        const snapshot = snapshotState();
+        const totalRemainingBefore = getTotalRemainingBudget();
+        const clickedBefore = courses.find((course) => course.id === id) || null;
+        let changed = false;
+
+        courses = courses.map((course) => {
+          if (course.id !== id) return course;
+          if (delta > 0) {
+            if (key === "absentCount") {
+              const currentStats = calcStats(course);
+              const candidate = { ...course, absentCount: course.absentCount + 1 };
+              const candidateStats = calcStats(candidate);
+              if (candidateStats.remainingBudget >= currentStats.remainingBudget) {
+                return course;
+              }
+            }
+            if (key !== "absentCount" && !canIncrease(course, key)) {
+              return course;
+            }
+          }
+          const nextValue = Math.max(0, course[key] + delta);
+          if (nextValue !== course[key]) changed = true;
+          return { ...course, [key]: nextValue };
+        });
+
+        const totalRemainingAfter = getTotalRemainingBudget();
+
+        if (!changed) return;
+
+        if (delta > 0) {
+          actions.push({
+            id: crypto.randomUUID(),
+            courseId: id,
+            type: key === "absentCount" ? "absence" : "tardy",
+            ts: Date.now(),
+          });
+        }
+
+        saveCourses();
+        saveActions();
+        renderAll();
+        animateCourseCard(id, key === "absentCount" ? "absence" : "tardy");
+
+        if (delta > 0) {
+          if (totalRemainingBefore > 0 && totalRemainingAfter === 0) {
+            requestAnimationFrame(() => {
+              triggerGameOver();
+            });
+          }
+        }
+
+        if (delta > 0 && key === "absentCount") {
+          const course = courses.find((item) => item.id === id);
+          showUndo(getActionPhrase("absence", course), snapshot);
+        } else if (delta > 0 && key === "tardyCount") {
+          const course = courses.find((item) => item.id === id);
+          showUndo(getActionPhrase("tardy", course), snapshot);
+        } else {
+          showUndo("Updated attendance.", snapshot);
+        }
+      }
+
+      function canIncrease(course, key) {
+        const candidate = { ...course, [key]: course[key] + 1 };
+        const candidateStats = calcStats(candidate);
+        return candidateStats.effectiveAbsences <= candidate.absenceLimit;
+      }
+
+      function removeCourse(id) {
+        const target = courses.find((course) => course.id === id);
+        const courseName = target ? target.name : "this class";
+        forceCloseConfirmModal();
+        pendingDeleteId = id;
+        showDeleteConfirm(courseName);
+      }
+
+      function showFormNotice(message) {
+        formNoticeEl.textContent = message;
+        formNoticeEl.classList.remove("hidden");
+      }
+
+      function hideFormNotice() {
+        formNoticeEl.textContent = "";
+        formNoticeEl.classList.add("hidden");
+      }
+
+      function showDeleteConfirm(name) {
+        confirmMessageEl.textContent = `Do you want to delete "${name}"?`;
+        lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        isConfirmOpen = true;
+        confirmModalEl.classList.remove("hidden");
+        confirmModalEl.classList.add("flex");
+        confirmModalEl.setAttribute("aria-hidden", "false");
+        confirmYesBtnEl.focus();
+
+      }
+
+      function resolveConfirm(result) {
+        if (!isConfirmOpen) return;
+        const idToDelete = pendingDeleteId;
+        forceCloseConfirmModal();
+        if (result && idToDelete) {
+          deleteCourseById(idToDelete);
+        }
+      }
+
+      function forceCloseConfirmModal() {
+        pendingDeleteId = null;
+        isConfirmOpen = false;
+        confirmModalEl.classList.add("hidden");
+        confirmModalEl.classList.remove("flex");
+        confirmModalEl.setAttribute("aria-hidden", "true");
+        if (lastFocusedBeforeModal) {
+          lastFocusedBeforeModal.focus();
+        }
+        lastFocusedBeforeModal = null;
+      }
+
+      function deleteCourseById(id) {
+        const exists = courses.some((course) => course.id === id);
+        if (!exists) return;
+        const snapshot = snapshotState();
+        courses = courses.filter((course) => course.id !== id);
+        actions = actions.filter((action) => action.courseId !== id);
+        saveCourses();
+        saveActions();
+        renderAll();
+        showUndo(getClassPhrase("remove"), snapshot);
+      }
+
+      function triggerGameOver() {
+        gameOverOverlayEl.classList.remove("hidden");
+        gameOverOverlayEl.classList.add("flex");
+        if (gameOverTimer) clearTimeout(gameOverTimer);
+        gameOverTimer = setTimeout(() => {
+          gameOverOverlayEl.classList.add("hidden");
+          gameOverOverlayEl.classList.remove("flex");
+          gameOverTimer = null;
+        }, 2000);
+      }
+
+      function getTotalRemainingBudget() {
+        return courses.reduce((sum, course) => {
+          return sum + calcStats(course).remainingBudget;
+        }, 0);
+      }
+
+
+      function exportBackup() {
+        const payload = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          schoolEndDate: schoolEndDateInput.value || "",
+          activeTab,
+          courses,
+          actions,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `skipmaxing-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      async function importBackup(file) {
+        try {
+          const text = await file.text();
+          const payload = JSON.parse(text);
+          if (!payload || typeof payload !== "object") throw new Error("Invalid backup file.");
+          if (!Array.isArray(payload.courses) || !Array.isArray(payload.actions)) throw new Error("Missing courses/actions.");
+
+          const importedCourses = payload.courses.filter(isValidCourseShape);
+          const importedActions = payload.actions.filter(
+            (item) =>
+              item &&
+              typeof item.id === "string" &&
+              typeof item.courseId === "string" &&
+              (item.type === "tardy" || item.type === "absence") &&
+              typeof item.ts === "number"
+          );
+
+          courses = importedCourses;
+          actions = importedActions;
+          const importedDate = typeof payload.schoolEndDate === "string" ? payload.schoolEndDate : "";
+          schoolEndDateInput.value = importedDate;
+          commitSchoolEndDate();
+          activeTab = payload.activeTab && tabPanels[payload.activeTab] ? payload.activeTab : "dashboard";
+
+          saveCourses();
+          saveActions();
+          saveActiveTab(activeTab);
+          renderAll();
+          showInfoBar("Backup imported successfully.");
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Import failed.";
+          window.alert(`Import error: ${message}`);
+        }
+      }
+
+      function renderDashboard() {
+        dashboardEl.innerHTML = "";
+        emptyStateEl.classList.toggle("hidden", courses.length > 0);
+
+        courses.forEach((course) => {
+          const stats = calcStats(course);
+          const statusStyles = getStatusStyles(stats.status);
+          const isLocked = stats.remainingBudget === 0;
+          const mood = getMood(course, stats);
+
+          const card = document.createElement("article");
+          card.className = "course-card rounded-2xl border border-zinc-800 bg-panel p-3";
+          card.setAttribute("data-course-id", course.id);
+
+          card.innerHTML = `
+            <div class="mb-3 flex items-start justify-between gap-4">
+              <div>
+                <h3 class="text-sm font-semibold">${escapeHtml(course.name)}</h3>
+                <p class="text-[11px] text-zinc-500">Limit ${course.absenceLimit}</p>
+              </div>
+              <button
+                data-action="remove"
+                data-id="${course.id}"
+                class="rounded-full border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 transition hover:border-neonRed hover:text-neonRed"
+                title="Remove class"
+              >
+                Remove
+              </button>
+            </div>
+
+            <div class="mb-2 grid grid-cols-2 gap-2 text-xs">
+              <div class="rounded-2xl border border-zinc-800 bg-panelSoft p-2">
+                <p class="text-zinc-500">Tardies Left To Next Absence</p>
+                <p class="mt-0.5 text-lg font-semibold">${stats.tardiesUntilNextAbsence}</p>
+              </div>
+              <div class="rounded-2xl border border-zinc-800 bg-panelSoft p-2">
+                <p class="text-zinc-500">Absences Left</p>
+                <p class="mt-0.5 text-lg font-semibold ${statusStyles.text}">${stats.remainingBudget}</p>
+              </div>
+            </div>
+
+            <div class="mb-2 text-[11px] text-zinc-500">
+              Used: ${stats.effectiveAbsences} absences (${course.absentCount} direct, ${stats.tardyAsAbsences} from tardies)
+            </div>
+            <div class="mb-2 text-[11px] ${mood.className}">
+              ${mood.text}
+            </div>
+
+            <div class="mb-2">
+              <div class="mb-1 flex items-center justify-between text-[11px] text-zinc-500">
+                <span>Remaining</span>
+                <span>${Math.round(stats.remainingPercent)}%</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-zinc-800">
+                <div class="h-1.5 rounded-full ${statusStyles.bar}" style="width: ${stats.remainingPercent}%"></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <button data-action="use-tardy" data-id="${course.id}" class="rounded-full border border-zinc-700 px-3 py-1.5 transition hover:border-neonBlue ${isLocked ? "opacity-40 cursor-not-allowed" : ""}" ${isLocked ? "disabled" : ""}>Use Tardy</button>
+              <button data-action="use-absence" data-id="${course.id}" class="rounded-full border border-zinc-700 px-3 py-1.5 transition hover:border-neonRed ${isLocked ? "opacity-40 cursor-not-allowed" : ""}" ${isLocked ? "disabled" : ""}>Use Absence</button>
+            </div>
+          `;
+
+          dashboardEl.appendChild(card);
+        });
+
+        dashboardEl.querySelectorAll("button[data-action]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const action = button.getAttribute("data-action");
+            const id = button.getAttribute("data-id");
+
+            if (action === "remove") return removeCourse(id);
+            if (action === "use-tardy") return updateCount(id, "tardyCount", 1);
+            if (action === "use-absence") return updateCount(id, "absentCount", 1);
+          });
+        });
+
+      }
+
+      function renderTimelineView() {
+        timelineViewEl.innerHTML = "";
+
+        if (actions.length === 0) {
+          timelineViewEl.innerHTML = '<div class="rounded-2xl border border-dashed border-zinc-800 bg-panel p-6 text-center text-zinc-500">No attendance actions yet. Suspiciously responsible.</div>';
+          return;
+        }
+
+        const coursesById = new Map(courses.map((course) => [course.id, course.name]));
+        const groups = new Map();
+
+        actions
+          .slice()
+          .sort((a, b) => b.ts - a.ts)
+          .forEach((action) => {
+            const day = new Date(action.ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+            if (!groups.has(day)) groups.set(day, []);
+            groups.get(day).push(action);
+          });
+
+        groups.forEach((dayActions, day) => {
+          const block = document.createElement("section");
+          block.className = "rounded-2xl border border-zinc-800 bg-panel p-4";
+
+          const rows = dayActions
+            .map((action) => {
+              const actionLabel = action.type === "absence" ? "Used Absence" : "Used Tardy";
+              const chip = action.type === "absence" ? "text-neonRed border-neonRed/40" : "text-neonBlue border-neonBlue/40";
+              const timeLabel = new Date(action.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+              return `
+                <div class="flex items-center justify-between border-b border-zinc-800 py-2 last:border-none">
+                  <div>
+                    <p class="text-sm text-zinc-100">${escapeHtml(coursesById.get(action.courseId) || "Deleted Class")}</p>
+                    <p class="text-xs text-zinc-500">${timeLabel}</p>
+                  </div>
+                  <span class="rounded-md border px-2 py-1 text-xs ${chip}">${actionLabel}</span>
+                </div>
+              `;
+            })
+            .join("");
+
+          block.innerHTML = `
+            <h3 class="mb-2 text-sm font-semibold text-zinc-300">${day}</h3>
+            ${rows}
+          `;
+          timelineViewEl.appendChild(block);
+        });
+      }
+
+      function renderPieView() {
+        pieViewEl.innerHTML = "";
+
+        if (courses.length === 0) {
+          pieViewEl.innerHTML = '<div class="rounded-2xl border border-dashed border-zinc-800 bg-panel p-6 text-center text-zinc-500">Add classes to see used absences vs free periods left.</div>';
+          return;
+        }
+
+        let totalLimit = 0;
+        let totalUsed = 0;
+        let totalFree = 0;
+
+        courses.forEach((course) => {
+          const stats = calcStats(course);
+          totalLimit += course.absenceLimit;
+          totalUsed += stats.effectiveAbsences;
+          totalFree += stats.remainingBudget;
+        });
+
+        const overallSplitDeg = totalLimit === 0 ? 0 : Math.round((totalUsed / totalLimit) * 360);
+        const summary = document.createElement("article");
+        summary.className = "rounded-2xl border border-zinc-800 bg-panel p-4 md:col-span-2";
+        summary.innerHTML = `
+          <h3 class="text-sm font-semibold">All Classes Overview</h3>
+          <p class="mt-1 text-xs text-zinc-500">Used absences vs free periods left across all classes.</p>
+          <div class="mt-3 grid gap-3 sm:grid-cols-[auto_1fr] sm:items-center">
+            <div class="mx-auto h-28 w-28 rounded-full border border-zinc-700" style="background: conic-gradient(#fb7185 0deg ${overallSplitDeg}deg, #38bdf8 ${overallSplitDeg}deg 360deg);"></div>
+            <div class="space-y-1 text-xs">
+              <p class="text-neonRed">Used Absences: ${totalUsed}</p>
+              <p class="text-neonBlue">Free Periods Left: ${totalFree}</p>
+              <p class="text-zinc-400">Total Budget: ${totalLimit}</p>
+            </div>
+          </div>
+        `;
+        pieViewEl.appendChild(summary);
+
+        const bars = document.createElement("article");
+        bars.className = "rounded-2xl border border-zinc-800 bg-panel p-4 md:col-span-2";
+        const barRows = courses
+          .map((course) => {
+            const stats = calcStats(course);
+            const percent = Math.round((stats.remainingBudget / course.absenceLimit) * 100);
+            return `
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-300">${escapeHtml(course.name)}</span>
+                  <span class="text-neonBlue">${stats.remainingBudget} free periods</span>
+                </div>
+                <div class="h-2 rounded-full bg-zinc-800">
+                  <div class="h-2 rounded-full bg-neonBlue" style="width: ${Math.max(0, Math.min(100, percent))}%"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        bars.innerHTML = `
+          <h3 class="text-sm font-semibold">Free Periods Left by Class</h3>
+          <div class="mt-3 space-y-3">${barRows}</div>
+        `;
+        pieViewEl.appendChild(bars);
+
+        courses.forEach((course) => {
+          const stats = calcStats(course);
+          const used = stats.effectiveAbsences;
+          const left = stats.remainingBudget;
+          const limit = course.absenceLimit;
+          const splitDeg = limit === 0 ? 0 : Math.round((used / limit) * 360);
+
+          const card = document.createElement("article");
+          card.className = "rounded-2xl border border-zinc-800 bg-panel p-4";
+          card.innerHTML = `
+            <h3 class="text-sm font-semibold">${escapeHtml(course.name)}</h3>
+            <p class="mt-1 text-xs text-zinc-500">Used absences (red) vs free periods left (blue)</p>
+            <div class="mt-3 flex items-center gap-4">
+              <div class="h-24 w-24 rounded-full border border-zinc-700" style="background: conic-gradient(#fb7185 0deg ${splitDeg}deg, #38bdf8 ${splitDeg}deg 360deg);"></div>
+              <div class="space-y-1 text-xs">
+                <p class="text-neonRed">Used Absences: ${used}</p>
+                <p class="text-neonBlue">Free Periods Left: ${left}</p>
+                <p class="text-zinc-400">Limit: ${limit}</p>
+              </div>
+            </div>
+          `;
+          pieViewEl.appendChild(card);
+        });
+      }
+
+      function renderForecastView() {
+        forecastViewEl.innerHTML = "";
+
+        const weekly = getWeeklyActionStats();
+        const totalWeekly = Math.max(1, weekly.tardy + weekly.absence);
+        const tardyDeg = Math.round((weekly.tardy / totalWeekly) * 360);
+
+        const ring = document.createElement("section");
+        ring.className = "rounded-2xl border border-zinc-800 bg-panel p-4";
+        ring.innerHTML = `
+          <div class="flex items-center gap-4">
+            <div class="h-20 w-20 rounded-full" style="background: conic-gradient(#38bdf8 0deg ${tardyDeg}deg, #fb7185 ${tardyDeg}deg 360deg);"></div>
+            <div>
+              <h3 class="text-sm font-semibold">This Week At A Glance</h3>
+              <p class="text-xs text-zinc-400">Last 7 days of taps</p>
+              <p class="mt-1 text-xs text-neonBlue">Tardies: ${weekly.tardy}</p>
+              <p class="text-xs text-neonRed">Absences: ${weekly.absence}</p>
+            </div>
+          </div>
+        `;
+        forecastViewEl.appendChild(ring);
+
+        if (courses.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "rounded-2xl border border-dashed border-zinc-800 bg-panel p-6 text-center text-zinc-500";
+          empty.textContent = "Add a class first, then Forecast will tell you if your budget survives the semester.";
+          forecastViewEl.appendChild(empty);
+          return;
+        }
+
+        const countdownMeta = getSchoolCountdownMeta();
+        const schoolDaysLeft = countdownMeta.daysLeft;
+
+        const list = document.createElement("div");
+        list.className = "grid gap-3 md:grid-cols-2";
+
+        courses.forEach((course) => {
+          const stats = calcStats(course);
+          const prediction = getCoursePrediction(course, stats, schoolDaysLeft);
+          const card = document.createElement("article");
+          card.className = "rounded-2xl border border-zinc-800 bg-panel p-4";
+
+          if (!prediction.hasModel) {
+            card.innerHTML = `
+              <h3 class="text-sm font-semibold">${escapeHtml(course.name)}</h3>
+              <p class="mt-2 text-xs text-zinc-300">Not enough history yet for a solid prediction.</p>
+              <p class="mt-1 text-xs text-zinc-300">Use the app for a few more days and I can call the shot.</p>
+              <p class="mt-1 text-xs text-zinc-300">Absences left right now: ${stats.remainingBudget}</p>
+            `;
+            list.appendChild(card);
+            return;
+          }
+
+          card.innerHTML = `
+            <h3 class="text-sm font-semibold">${escapeHtml(course.name)}</h3>
+            <p class="mt-2 text-xs ${prediction.risk.className}">${prediction.risk.text}</p>
+            <p class="mt-1 text-xs text-zinc-300">If your current pace continues, budget runs out around: ${prediction.projectedDateLabel}</p>
+            <p class="mt-1 text-xs text-zinc-300">Time left at this pace: ${prediction.projectedDaysLabel}</p>
+            <p class="mt-1 text-xs text-zinc-300">Helpful move: ${prediction.risk.tip}</p>
+            <p class="mt-1 text-xs text-zinc-300">Current pace: ${prediction.rate.toFixed(2)} absence/day equivalent</p>
+            <p class="mt-1 text-xs text-zinc-300" title="${escapeHtml(prediction.confidence.tooltip)}">How trustworthy this estimate is: ${prediction.confidence.label} (${prediction.confidence.score}%)</p>
+            <p class="mt-1 text-xs text-zinc-300">${escapeHtml(prediction.confidence.detail)}</p>
+          `;
+
+          list.appendChild(card);
+        });
+
+        forecastViewEl.appendChild(list);
+      }
+
+      function getWeeklyActionStats() {
+        const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        return actions.reduce(
+          (acc, action) => {
+            if (action.ts < cutoff) return acc;
+            if (action.type === "tardy") acc.tardy += 1;
+            if (action.type === "absence") acc.absence += 1;
+            return acc;
+          },
+          { tardy: 0, absence: 0 }
+        );
+      }
+
+      function getCoursePrediction(course, stats, schoolDaysLeft) {
+        if (stats.remainingBudget <= 0) {
+          return {
+            hasModel: true,
+            rate: 0,
+            projectedDateLabel: "Already exhausted",
+            projectedDaysLabel: "0 days",
+            confidence: {
+              score: 99,
+              label: "High",
+              tooltip: "Budget has already reached zero, so this state is deterministic.",
+              detail: "No forecast uncertainty remains once the budget is exhausted.",
+            },
+            risk: { text: "Budget is already at zero. Emergency mode.", className: "text-neonRed" },
+          };
+        }
+
+        const courseActions = actions
+          .filter((action) => action.courseId === course.id)
+          .slice()
+          .sort((a, b) => a.ts - b.ts);
+
+        if (courseActions.length < 2) {
+          return { hasModel: false };
+        }
+
+        const now = Date.now();
+        const day = 24 * 60 * 60 * 1000;
+        const firstTs = courseActions[0].ts;
+        const horizonDays = Math.max(7, Math.ceil((now - firstTs) / day));
+        const longRate = getEffectiveUsageBetween(course.id, now - horizonDays * day, now) / horizonDays;
+        const rate14 = getEffectiveUsageBetween(course.id, now - 14 * day, now) / 14;
+        const rate7 = getEffectiveUsageBetween(course.id, now - 7 * day, now) / 7;
+
+        const weightedRate = Math.max(0.02, rate7 * 0.5 + rate14 * 0.3 + longRate * 0.2);
+        const daysToZero = stats.remainingBudget / weightedRate;
+        const projectedDays = Math.max(1, Math.ceil(daysToZero));
+        const projectedDate = new Date();
+        projectedDate.setDate(projectedDate.getDate() + projectedDays);
+
+        const confidence = getPredictionConfidence(course.id, courseActions.length);
+        const risk = getPredictionRisk(daysToZero, schoolDaysLeft);
+
+        return {
+          hasModel: true,
+          rate: weightedRate,
+          projectedDateLabel: projectedDate.toLocaleDateString(),
+          projectedDaysLabel: `${projectedDays} day${projectedDays === 1 ? "" : "s"}`,
+          confidence,
+          risk,
+        };
+      }
+
+      function getEffectiveUsageBetween(courseId, fromTs, toTs) {
+        return actions.reduce((sum, action) => {
+          if (action.courseId !== courseId) return sum;
+          if (action.ts < fromTs || action.ts > toTs) return sum;
+          if (action.type === "absence") return sum + 1;
+          return sum + 1 / 3;
+        }, 0);
+      }
+
+      function getPredictionConfidence(courseId, actionCount) {
+        const series = getDailyUsageSeries(courseId, 21);
+        const mean = series.reduce((a, b) => a + b, 0) / series.length;
+        const variance = series.reduce((sum, value) => sum + (value - mean) ** 2, 0) / series.length;
+        const stdev = Math.sqrt(variance);
+        const cv = mean > 0 ? stdev / mean : 2;
+
+        let score = 45;
+        score += Math.min(28, actionCount * 2);
+        score -= Math.min(22, cv * 20);
+        score = Math.max(25, Math.min(95, Math.round(score)));
+
+        const detail = `${actionCount} events tracked, variability ${cv.toFixed(2)}, 21-day window.`;
+        const tooltip = `This score comes from how much data we have and how consistent your pattern is.`;
+
+        if (score >= 75) return { score, label: "High", detail: `${detail} Pattern is pretty stable.`, tooltip };
+        if (score >= 55) return { score, label: "Medium", detail: `${detail} Useful estimate, but keep an eye on it.`, tooltip };
+        return { score, label: "Low", detail: `${detail} Still early; treat this as a rough guess.`, tooltip };
+      }
+
+      function getDailyUsageSeries(courseId, days) {
+        const dayMs = 24 * 60 * 60 * 1000;
+        const today = new Date();
+        const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+        const series = [];
+
+        for (let offset = days - 1; offset >= 0; offset -= 1) {
+          const start = todayStart - offset * dayMs;
+          const end = start + dayMs - 1;
+          series.push(getEffectiveUsageBetween(courseId, start, end));
+        }
+
+        return series;
+      }
+
+      function getPredictionRisk(daysToZero, schoolDaysLeft) {
+        if (schoolDaysLeft == null) {
+          return {
+            text: "Forecast is ready, but I need your school end date to judge if you're safe.",
+            className: "text-zinc-400",
+            tip: "Set the school end date at the top so this can compare your pace to the finish line.",
+          };
+        }
+        if (schoolDaysLeft <= 0) {
+          return { text: "Your term end date has already passed.", className: "text-zinc-500", tip: "Update the date for the current term." };
+        }
+        if (daysToZero < schoolDaysLeft) {
+          return {
+            text: "At this pace, your budget runs out before school ends.",
+            className: "text-neonRed",
+            tip: "Try a short no-skip streak this week to buy breathing room.",
+          };
+        }
+        if (daysToZero < schoolDaysLeft * 1.15) {
+          return {
+            text: "This is close. One rough week could flip you into danger.",
+            className: "text-neonYellow",
+            tip: "Treat every class like it's the playoff game for your budget.",
+          };
+        }
+        return {
+          text: "You're on track to make it to the finish line.",
+          className: "text-neonGreen",
+          tip: "Keep your current rhythm and don't get fancy.",
+        };
+      }
+
+      function getMood(course, stats) {
+        const index = (course.tardyCount + course.absentCount + stats.effectiveAbsences) % 12;
+        const phrase = HUMOR_BY_STATUS[stats.status][index];
+        if (stats.status === "red") return { className: "text-neonRed", text: phrase };
+        if (stats.status === "yellow") return { className: "text-neonYellow", text: phrase };
+        return { className: "text-neonGreen", text: phrase };
+      }
+
+      function getActionPhrase(type, course) {
+        const fallback = type === "absence" ? "Absence logged. Nice clean tracking." : "Tardy logged. Nice clean tracking.";
+        if (!course) return fallback;
+        const step = course.tardyCount + course.absentCount;
+        const list = ACTION_PHRASES[type];
+        return list[step % list.length];
+      }
+
+      function getClassPhrase(kind) {
+        const total = courses.length + actions.length;
+        if (kind === "add") return CLASS_ADD_PHRASES[total % CLASS_ADD_PHRASES.length];
+        return CLASS_REMOVE_PHRASES[total % CLASS_REMOVE_PHRASES.length];
+      }
+
+      function animateCourseCard(id, type) {
+        const card = dashboardEl.querySelector(`[data-course-id="${id}"]`);
+        if (!card) return;
+        const className = type === "absence" ? "card-hit-absence" : "card-hit-tardy";
+        card.classList.remove("card-hit-absence", "card-hit-tardy");
+        void card.offsetWidth;
+        card.classList.add(className);
+      }
+
+      function snapshotState() {
+        return {
+          courses: cloneCourses(courses),
+          actions: cloneActions(actions),
+        };
+      }
+
+      function showUndo(message, snapshot) {
+        undoState = snapshot;
+        showActionBar("undo", message);
+      }
+
+      function showInfoBar(message) {
+        actionBarMode = "info";
+        undoTextEl.textContent = message;
+        actionButtonEl.textContent = "OK";
+        actionButtonEl.className =
+          "rounded-full border border-zinc-600 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition hover:border-zinc-400 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40";
+        actionButtonEl.disabled = true;
+        startActionBarProgress();
+        undoBarEl.classList.add("undo-visible");
+        if (actionBarTimer) clearTimeout(actionBarTimer);
+        actionBarTimer = setTimeout(() => {
+          hideActionBar(true);
+        }, ACTION_BAR_MS);
+      }
+
+      function showActionBar(mode, message) {
+        actionBarMode = mode;
+        undoTextEl.textContent = message;
+        actionButtonEl.textContent = "Undo";
+        actionButtonEl.className =
+          "rounded-full border border-zinc-600 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition hover:border-neonBlue hover:text-neonBlue disabled:cursor-not-allowed disabled:opacity-40";
+        actionButtonEl.disabled = !undoState;
+        startActionBarProgress();
+        undoBarEl.classList.add("undo-visible");
+        if (actionBarTimer) clearTimeout(actionBarTimer);
+        actionBarTimer = setTimeout(() => {
+          hideActionBar(true);
+        }, ACTION_BAR_MS);
+      }
+
+      function hideActionBar(clearState) {
+        if (clearState) {
+          if (actionBarMode === "undo") undoState = null;
+        }
+        actionBarMode = null;
+        undoBarEl.classList.remove("undo-visible");
+        actionProgressEl.style.transition = "none";
+        actionProgressEl.style.width = "0%";
+        if (actionBarTimer) clearTimeout(actionBarTimer);
+        actionBarTimer = null;
+      }
+
+      function startActionBarProgress() {
+        actionProgressEl.style.transition = "none";
+        actionProgressEl.style.width = "100%";
+        void actionProgressEl.offsetWidth;
+        actionProgressEl.style.transition = `width ${ACTION_BAR_MS}ms linear`;
+        actionProgressEl.style.width = "0%";
+      }
+
+      function applySnapshot(snapshot) {
+        courses = cloneCourses(snapshot.courses);
+        actions = cloneActions(snapshot.actions);
+        saveCourses();
+        saveActions();
+        renderAll();
+      }
+
+      function focusCourseInput() {
+        courseNameInput.focus();
+        courseNameInput.select();
+      }
+
+      function cloneCourses(value) {
+        return value.map((course) => ({ ...course }));
+      }
+
+      function cloneActions(value) {
+        return value.map((action) => ({ ...action }));
+      }
+
+      function getStatusStyles(status) {
+        if (status === "red") {
+          return { text: "text-neonRed", bar: "bg-neonRed" };
+        }
+        if (status === "yellow") {
+          return { text: "text-neonYellow", bar: "bg-neonYellow" };
+        }
+        return { text: "text-neonGreen", bar: "bg-neonGreen" };
+      }
+
+      function escapeHtml(value) {
+        const input = String(value ?? "");
+        return input
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+    </script>
+  </body>
+</html>
